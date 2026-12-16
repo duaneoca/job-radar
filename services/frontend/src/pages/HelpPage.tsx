@@ -332,6 +332,12 @@ function ApplicationToolsTab() {
         summary appears on the job when it's done, usually within a minute, even if you've
         left the page. One research run goes at a time per account, so if one is still going
         for another job you're asked to wait for it.</P>
+      <P>If the research covers the wrong company, or misses what you care about, open
+        <strong> Steer the research</strong>, say what's right (for example, "the company is
+        interface.ai, not Interface flooring") and generate again. If you name the company's
+        website and have a Tavily key, that site is searched first. Your guidance is saved on
+        the job and used each time until you clear it. When a company's name is ambiguous, the
+        summary should say so at the top and suggest what to enter.</P>
       <P>Once a job has research, your application answers, the refinement chat and
         interview prep use it too, so "Why do you want to work here?" draws on what the
         company actually does. They're told it may be out of date, so they use it for

@@ -285,6 +285,8 @@ class UserJobReview(Base):
 
     # AI-generated per-job content
     research_summary     = Column(Text, nullable=True)
+    # What the user said to steer the latest research run ("the company is interface.ai").
+    research_guidance    = Column(Text, nullable=True)
     application_answers  = Column(JSON, nullable=True)  # {str(template_idx): answer}
     interview_questions  = Column(JSON, nullable=True)  # [{id, category, question, coaching, story_refs, notes}]
     # Per-job tailored résumé (Phase 2): {original, tailored, changes[], status,
