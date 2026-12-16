@@ -42,6 +42,23 @@ export interface Release {
 export const RELEASES: Release[] = [
   // Newest first. See the module comment before adding one.
   {
+    version: "v1.25.0",
+    date: "2026-12-16",
+    headline: "Point company research at the right company",
+    notes: [
+      {
+        title: "Steer company research",
+        detail:
+          "When a company shares its name with another business, research could write up the wrong one, and regenerating repeated the mistake. On a job's Research tab, open \"Steer the research\", say which company you mean (its website works best) or what to focus on, and generate again. Connected assistants can do this for you too.",
+      },
+      {
+        title: "Research speaks up when it isn't sure",
+        detail:
+          "If the company name is ambiguous or the web results don't match the posting, the AI is now told to say so at the top of the summary and suggest what to enter, instead of writing up the wrong company.",
+      },
+    ],
+  },
+  {
     version: "v1.24.0",
     date: "2026-11-13",
     headline: "See who a recruiter email is from, and whether your email agent is getting through",

@@ -271,6 +271,8 @@ export interface JobReview {
   starred: boolean;
   contact_notes: string | null;
   research_summary: string | null;
+  /** What steered the latest research run. Detail view only. */
+  research_guidance: string | null;
   application_answers: Record<string, string> | null;
   interview_questions: InterviewQuestion[] | null;
   recruiter_id: string | null;

@@ -33,7 +33,7 @@ from datetime import datetime
 from app.dedup import AGGREGATOR_SOURCES
 
 _UNTOUCHED_STATUSES = {"new", "reviewed", "expired"}
-_WORK_FIELDS = ("notes", "contact_notes", "recruiter_id", "research_summary",
+_WORK_FIELDS = ("notes", "contact_notes", "recruiter_id", "research_summary", "research_guidance",
                 "application_answers", "interview_questions", "resume_tailor", "starred")
 
 

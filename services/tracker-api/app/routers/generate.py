@@ -6,6 +6,7 @@ Anthropic, OpenAI, Google, xAI and Groq interchangeably.
 
 import json
 import logging
+import re
 import uuid as uuid_lib
 from typing import List, Optional
 from uuid import UUID
@@ -205,6 +206,64 @@ def _research_block(review: models.UserJobReview) -> str:
     )
 
 
+# Tavily rejects queries over 400 characters; guidance may be longer.
+MAX_SEARCH_QUERY = 400
+
+_DOMAIN = re.compile(r"(?<![\w.-])(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?![\w-])", re.I)
+_NEGATED = re.compile(r"(?:\bnot|n['’]t)\s+(?:the\s+|at\s+)?$", re.I)
+# A link to a company's page on one of these names the company, but searching
+# only that site would return everyone else's pages too.
+_DIRECTORY_SITES = ("linkedin.com", "glassdoor.com", "indeed.com", "crunchbase.com", "wikipedia.org")
+
+
+def _guidance_domain(guidance: str) -> str | None:
+    """The company's own site, if the guidance names one: the first URL or bare
+    domain that isn't ruled out ("not interface.com") or a directory site."""
+    for m in _DOMAIN.finditer(guidance):
+        domain = m.group(1).lower()
+        if _NEGATED.search(guidance[:m.start()]):
+            continue
+        if any(domain == d or domain.endswith("." + d) for d in _DIRECTORY_SITES):
+            continue
+        return domain
+    return None
+
+
+def _search_company(tavily, company: str, guidance: str) -> list[str]:
+    """Web snippets about the company. With a domain in the guidance, that site
+    is searched first; the open web is the fallback when it yields nothing."""
+    if guidance:
+        suffix = " company overview"
+        query = f"{company} {' '.join(guidance.split())}"[:MAX_SEARCH_QUERY - len(suffix)].rstrip() + suffix
+    else:
+        query = f"{company} company overview culture"
+
+    def search(**extra) -> list[str]:
+        results = tavily.search(query=query, max_results=3, search_depth="basic", **extra)
+        return [r["content"] for r in results.get("results", []) if r.get("content")]
+
+    domain = _guidance_domain(guidance)
+    if domain:
+        try:
+            snippets = search(include_domains=[domain])
+            if snippets:
+                return snippets
+        except Exception as exc:
+            logger.warning("Tavily search of %s failed for %s: %s", domain, company, exc)
+    return search()
+
+
+def _guidance_block(guidance: str) -> str:
+    if not guidance:
+        return ""
+    return (
+        "\n\n## Research guidance from the candidate\n"
+        "Authoritative about which company is meant: where the posting or the search results "
+        "point to a different business, go with this and ignore them.\n\n"
+        f"{guidance}"
+    )
+
+
 def run_research(db: Session, user: models.User, review: models.UserJobReview) -> None:
     """Generate the company research summary and store it on the review.
     Runs in the background (app/generation_jobs.py); raises HTTPException with a
@@ -215,6 +274,7 @@ def run_research(db: Session, user: models.User, review: models.UserJobReview) -
     profile = _get_profile(user.id, db)
     api_key, model = get_llm_provider(user.id, db)
     research_prompt = (criteria.research_prompt if criteria else None) or DEFAULT_RESEARCH_PROMPT
+    guidance = (review.research_guidance or "").strip()
 
     # Tavily web search — enrich context with live company data if key is set
     web_context = ""
@@ -223,12 +283,7 @@ def run_research(db: Session, user: models.User, review: models.UserJobReview) -
         try:
             from tavily import TavilyClient
             tv = TavilyClient(api_key=tavily_key)
-            results = tv.search(
-                query=f"{job.company} company overview culture",
-                max_results=3,
-                search_depth="basic",
-            )
-            snippets = [r["content"] for r in results.get("results", []) if r.get("content")]
+            snippets = _search_company(tv, job.company, guidance)
             if snippets:
                 web_context = "\n\n## Live Web Search Results for " + job.company + "\n" + "\n\n---\n".join(snippets)
                 logger.info("Tavily enriched research for %s (%d results)", job.company, len(snippets))
@@ -236,9 +291,13 @@ def run_research(db: Session, user: models.User, review: models.UserJobReview) -
             logger.warning("Tavily search failed for %s: %s", job.company, exc)
 
     summary = llm_complete(
-        system=("You are a career research assistant helping a job candidate research a company before applying. Be concise and practical."
+        system=("You are a career research assistant helping a job candidate research a company before applying. Be concise and practical. "
+                "If the company name is ambiguous, or the search results plainly describe a different business "
+                "than the posting implies, say so at the top of the summary and suggest what the candidate could "
+                "enter under \"Steer the research\" to fix it (such as the company's website), rather than "
+                "writing up the wrong company."
                 + skills_block(criteria, "research")),
-        messages=[{"role": "user", "content": f"{_job_block(job)}{web_context}{_resume_block(profile)}\n\n## Research Request\n{research_prompt}"}],
+        messages=[{"role": "user", "content": f"{_job_block(job)}{web_context}{_resume_block(profile)}{_guidance_block(guidance)}\n\n## Research Request\n{research_prompt}"}],
         api_key=api_key,
         model=model,
         max_tokens=GENERATION_MAX_TOKENS,
@@ -255,12 +314,20 @@ def generate_research(
     review_id: UUID,
     background: BackgroundTasks,
     request: Request,
+    payload: schemas.ResearchIn | None = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
     """Start company research for a job. Returns the run to poll
-    (GET /jobs/{id}/generation); the summary lands on the job when it's done."""
+    (GET /jobs/{id}/generation); the summary lands on the job when it's done.
+
+    `guidance` steers the run and is saved on the review, so it applies to later
+    runs too. It's only ever written with a run, so it describes the latest one."""
     review = _get_review(review_id, current_user, db)
+    guidance = review.research_guidance
+    if payload is not None and payload.guidance is not None:
+        guidance = payload.guidance.strip() or None
+    steered = guidance != review.research_guidance
     # Preflight what the user can fix now — no key, no model — so they hear it
     # from this request, not from a failed row a minute later.
     get_llm_provider(current_user.id, db)
@@ -269,10 +336,23 @@ def generate_research(
         assistant.check(db, current_user.id, assistant.ACTION_RESEARCH)
     job, created = generation_jobs.start(db, current_user, review, models.GENERATION_KIND_RESEARCH,
                                          source=oauth.actor(request))
+    if steered and not created:     # that run may already have read the old guidance
+        raise HTTPException(
+            status_code=409,
+            detail="Research is already running for this job without this guidance. "
+                   "Wait for it to finish, then try again.",
+        )
     if created:
+        review.research_guidance = guidance
         if by_app:                  # re-attaching to a running job costs nothing
             assistant.record(db, request, current_user.id, assistant.ACTION_RESEARCH, review.id)
-            db.commit()
+            if steered:             # it may have replaced the user's own words: say so
+                db.add(models.TimelineEvent(
+                    review_id=review.id, event_type="note",
+                    description=(f"Research guidance set by {assistant.who(request)}: {guidance}" if guidance
+                                 else f"Research guidance cleared by {assistant.who(request)}"),
+                ))
+        db.commit()
         background.add_task(generation_jobs.run, job.id)
     return job
 

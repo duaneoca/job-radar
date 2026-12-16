@@ -153,6 +153,14 @@ def test_tracker_api_messages_reach_the_assistant(client, tracker):
     assert err and "Daily limit reached" in text
 
 
+def test_research_guidance_is_sent_only_when_given(client, tracker):
+    tracker.reply[("POST", f"/jobs/{JOB['id']}/research")] = (202, {"status": "queued"})
+    _tool(client, "start_company_research", {"job_id": JOB["id"]})
+    _tool(client, "start_company_research", {"job_id": JOB["id"], "guidance": "It's interface.ai"})
+    plain, steered = [c.content for c in tracker.calls if c.method == "POST"]
+    assert plain == b"" and json.loads(steered) == {"guidance": "It's interface.ai"}
+
+
 def test_tracker_api_down_is_a_clear_error(client, monkeypatch):
     def boom(req):
         if req.url.path == "/auth/me":

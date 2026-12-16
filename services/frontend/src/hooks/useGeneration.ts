@@ -68,7 +68,8 @@ export function useStartGeneration(
 ) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => jobsApi.post<GenerationJob>(`/jobs/${reviewId}/${PATH[kind]}`).then((r) => r.data),
+    mutationFn: (body: { guidance?: string } | void) =>
+      jobsApi.post<GenerationJob>(`/jobs/${reviewId}/${PATH[kind]}`, body || undefined).then((r) => r.data),
     onSuccess: (job) => {
       qc.setQueryData<GenerationStatusOut>(["generation", reviewId], (old) => ({
         research: null, tailor: null, ...old, [kind]: job,

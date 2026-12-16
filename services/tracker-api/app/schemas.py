@@ -170,6 +170,13 @@ class NoteAppendIn(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
 
 
+class ResearchIn(BaseModel):
+    """Optional body of POST /jobs/{id}/research."""
+    # Which company is meant, or what to focus on. Omitted: keep what's saved.
+    # Blank: clear it.
+    guidance: Optional[str] = Field(None, max_length=1000)
+
+
 class AssistantUsageOut(BaseModel):
     """Today's connected-app actions against the daily limits (rolling 24 h)."""
     research: dict
@@ -234,6 +241,7 @@ class UserJobReviewOut(BaseModel):
     starred: bool = False
     contact_notes: Optional[str]
     research_summary: Optional[str]
+    research_guidance: Optional[str] = None     # detail view only
     application_answers: Optional[dict]
     interview_questions: Optional[list]
 
@@ -296,6 +304,7 @@ class UserJobReviewOut(BaseModel):
             starred=bool(review.starred),
             contact_notes=review.contact_notes,
             research_summary=review.research_summary,
+            research_guidance=None if summary else review.research_guidance,
             application_answers=review.application_answers,
             interview_questions=review.interview_questions,
             recruiter_id=review.recruiter_id,

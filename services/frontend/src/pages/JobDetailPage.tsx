@@ -249,6 +249,9 @@ export function JobDetailPage() {
     onError: (err) => toast({ title: "Couldn't start research", description: apiErrorMessage(err), variant: "destructive" }),
   });
   const generatingResearch = isGenerating(researchRun) || startResearch.isPending;
+  // null = untouched, so a page opened earlier never overwrites newer guidance.
+  const [guidanceDraft, setGuidanceDraft] = useState<string | null>(null);
+  const guidance = guidanceDraft ?? job?.research_guidance ?? "";
 
   // Application tab state — local overrides for generated/edited answers
   const [answerDrafts, setAnswerDrafts] = useState<Record<number, string>>({});
@@ -336,7 +339,13 @@ export function JobDetailPage() {
   }
 
   function generateResearch() {
-    startResearch.mutate();
+    startResearch.mutate(guidanceDraft === null ? undefined : { guidance: guidanceDraft }, {
+      // Keep the draft on screen until the saved guidance is back.
+      onSuccess: async () => {
+        await qc.invalidateQueries({ queryKey: ["job", id] });
+        setGuidanceDraft(null);
+      },
+    });
   }
 
   async function generateAnswer(templateIdx: number) {
@@ -728,9 +737,28 @@ export function JobDetailPage() {
             <Button size="sm" onClick={generateResearch} disabled={generatingResearch}>
               {generatingResearch
                 ? <><Loader2 className="h-4 w-4 animate-spin mr-1" />Generating…</>
-                : <><Sparkles className="h-4 w-4 mr-1" />{displayedResearch ? "Regenerate" : "Generate"}</>}
+                : <><Sparkles className="h-4 w-4 mr-1" />{displayedResearch ? "Regenerate" : "Generate"}{guidance.trim() && " with guidance"}</>}
             </Button>
           </div>
+
+          <details className="rounded-md border px-3 py-2">
+            <summary className="cursor-pointer text-sm">Steer the research</summary>
+            <div className="mt-2 space-y-1.5">
+              <Textarea
+                aria-label="Research guidance"
+                rows={2}
+                maxLength={1000}
+                value={guidance}
+                onChange={(e) => setGuidanceDraft(e.target.value)}
+                disabled={generatingResearch}
+                placeholder="e.g. the company is interface.ai (conversational AI for banks), not Interface flooring"
+              />
+              <p className="text-xs text-muted-foreground">
+                Say which company is meant, or what to focus on. The company's website helps most.
+                It's saved when you generate, and used each time until you clear it.
+              </p>
+            </div>
+          </details>
 
           {generatingResearch && (
             <p className="text-xs text-muted-foreground">
@@ -744,6 +772,13 @@ export function JobDetailPage() {
             </div>
           )}
 
+          {/* Guidance is only saved with a run, so it describes this summary —
+              unless that run hasn't finished or failed and an older one is showing. */}
+          {displayedResearch && job.research_guidance && !generatingResearch && researchRun?.status !== "failed" && (
+            <p className="truncate text-xs text-muted-foreground" title={job.research_guidance}>
+              Steered by your guidance: {job.research_guidance}
+            </p>
+          )}
           {displayedResearch ? (
             <div className="rounded-lg border bg-muted/30 p-4 text-sm leading-relaxed">
               <Markdown>{displayedResearch}</Markdown>
