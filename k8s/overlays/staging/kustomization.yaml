@@ -21,6 +21,18 @@ patches:
     target:
       kind: Deployment
       name: jobradar-tracker-api
+  # Staging shares a node with production, so a deploy must never run two copies
+  # of a service there: stop the old pod, then start the new one. The cost is a
+  # short gap per service. (Recreate, not maxSurge 0, which starts the new pod
+  # while the old one is still shutting down.) Postgres and redis are left alone.
+  - patch: |-
+      - op: add
+        path: /spec/strategy
+        value:
+          type: Recreate
+    target:
+      kind: Deployment
+      name: jobradar-(tracker-api|scraper|ai-reviewer|mcp-writer|mcp-connector|frontend)
   # Staging uses environment=staging so the production startup guard doesn't fire
   - patch: |-
       - op: replace

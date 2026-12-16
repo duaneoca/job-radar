@@ -56,15 +56,24 @@ kubectl create secret generic tracker-api-secrets \
 
 ## Deploying
 
-Deployments are handled automatically by GitHub Actions. But you can also deploy manually:
+GitHub Actions deploys staging on every push to `main` and production on a `vX.Y.Z` tag.
+Both run `scripts/deploy.py`, which you can also run yourself:
 
 ```bash
-# Staging
-kubectl apply -k k8s/overlays/staging
-
-# Production
-kubectl apply -k k8s/overlays/production
+scripts/deploy.py staging <commit-sha>
+scripts/deploy.py production vX.Y.Z
+scripts/deploy.py staging <commit-sha> --dry-run   # checks against the cluster, changes nothing
 ```
+
+It sets the image tag before applying, then rolls out one service at a time. Staging and
+production share one node, and restarting everything at once has taken production down.
+
+**Image tags.** The manifests in `base/` say `:staging`, the tag CI moves to the newest build
+of `main`. `kubectl apply -k k8s/overlays/<env>` still works (on a new cluster, for example),
+but it puts all six services on `:staging` at once, **in production too**. On a running cluster
+use the script with the tag you want.
+
+**Disk:** the node's root disk was 82% full on 2026-12-16; at 85% the kubelet starts deleting unused images.
 
 ## Useful Commands
 
