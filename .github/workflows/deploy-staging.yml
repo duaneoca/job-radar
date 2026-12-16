@@ -92,23 +92,8 @@ jobs:
           printf '%s' "${{ secrets.KUBECONFIG_STAGING }}" > ~/.kube/config
           chmod 600 ~/.kube/config
 
-      - name: Deploy with Kustomize
-        run: |
-          kubectl apply -k k8s/overlays/staging
-
-      - name: Update image tags
-        run: |
-          set -euo pipefail
-          for svc in tracker-api scraper ai-reviewer mcp-writer mcp-connector frontend; do
-            kubectl set image deployment/jobradar-${svc} \
-              ${svc}=${{ env.IMAGE_PREFIX }}-${svc}:${{ github.sha }} \
-              -n jobradar-staging
-          done
-
-      - name: Wait for rollout
-        # Verify EVERY service rolls out, so a stuck/stale service fails the deploy.
-        run: |
-          set -euo pipefail
-          for svc in tracker-api scraper ai-reviewer mcp-writer mcp-connector frontend; do
-            kubectl rollout status deployment/jobradar-${svc} -n jobradar-staging --timeout=180s
-          done
+      - name: Deploy
+        # One rollout per service, one service at a time, each verified before the
+        # next. Staging shares a node with production: see scripts/deploy.py.
+        # Safe to re-run: services already on this SHA don't restart.
+        run: python3 scripts/deploy.py staging "${{ github.sha }}"

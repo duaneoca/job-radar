@@ -61,27 +61,11 @@ jobs:
           printf '%s' "${{ secrets.KUBECONFIG_PRODUCTION }}" > ~/.kube/config
           chmod 600 ~/.kube/config
 
-      - name: Deploy with Kustomize
-        run: kubectl apply -k k8s/overlays/production
-
-      - name: Update image tags
-        run: |
-          set -euo pipefail
-          for svc in tracker-api ai-reviewer scraper mcp-writer mcp-connector frontend; do
-            kubectl set image deployment/jobradar-${svc} \
-              ${svc}=${{ env.IMAGE_PREFIX }}-${svc}:${{ github.ref_name }} \
-              -n jobradar-production
-          done
-
-      - name: Wait for rollout
-        # Verify EVERY service rolls out — a stuck/ImagePullBackOff service (e.g. an
-        # image the retag step failed to push) now fails the deploy instead of hiding.
-        run: |
-          set -euo pipefail
-          for svc in tracker-api ai-reviewer scraper mcp-writer mcp-connector frontend; do
-            kubectl rollout status deployment/jobradar-${svc} \
-              -n jobradar-production --timeout=180s
-          done
+      - name: Deploy
+        # One rollout per service, one service at a time, each verified before the
+        # next, so a stuck/ImagePullBackOff service fails the deploy instead of
+        # hiding. See scripts/deploy.py. Safe to re-run.
+        run: python3 scripts/deploy.py production "${{ github.ref_name }}"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
