@@ -18,10 +18,11 @@ spec:
     spec:
       # Research and résumé tailoring run inside this process after the response
       # (app/generation_jobs.py): a run is 30–75 s, parse + tailor up to ~150 s.
-      # uvicorn finishes in-flight work on SIGTERM, but the default 30 s grace
-      # would SIGKILL it first and the user's run would die with a deploy. The
-      # pod exits as soon as it is idle, so this costs nothing when nothing is
-      # running.
+      # On shutdown: preStop sleeps 5 s, then SIGTERM; uvicorn stops accepting
+      # connections, finishes open requests and these runs, and exits. An idle
+      # pod is gone in seconds; the default 30 s grace would kill a run midway.
+      # Past 180 s it's SIGKILLed, and the run is marked failed on a later read
+      # (STALE_AFTER). This depends on uvicorn being PID 1: see the Dockerfile.
       terminationGracePeriodSeconds: 180
       containers:
         - name: tracker-api
