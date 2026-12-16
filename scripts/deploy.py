@@ -15,7 +15,7 @@ everything else, then apply each service and wait for it before the next. If one
 fails, the script stops and the services after it keep their old version.
 Running it again is safe: a service already on the tag doesn't restart.
 
-Standard library only, so it runs on a bare CI runner. It reads kustomize's own
+Standard library only (Python 3.10+), so it runs on a bare CI runner. It reads kustomize's own
 output, which is regular, and refuses to continue if that isn't what it expects.
 """
 
