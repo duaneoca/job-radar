@@ -73,6 +73,8 @@ of `main`. `kubectl apply -k k8s/overlays/<env>` still works (on a new cluster, 
 but it puts all six services on `:staging` at once, **in production too**. On a running cluster
 use the script with the tag you want.
 
+**Disk:** the node's root disk was 82% full on 2026-12-16; at 85% the kubelet starts deleting unused images.
+
 ## Useful Commands
 
 ```bash

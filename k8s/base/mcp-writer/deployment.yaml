@@ -42,3 +42,7 @@ spec:
               port: 8001
             initialDelaySeconds: 5
             periodSeconds: 30
+            # A slow node isn't a dead app: with the defaults (1 s, 3 tries) a stalled
+            # node got healthy pods restarted, which made it an outage (2026-12-16).
+            timeoutSeconds: 5
+            failureThreshold: 5
